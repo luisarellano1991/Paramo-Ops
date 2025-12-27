@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+
+}
+
+model Country {
+  id              String   @id @default(uuid())
+  name            String
+  iso_code        String   @unique
+  default_currency String
+  vat_default     Boolean  @default(true) // If true, VAT is applied by default in this country
+  vat_percentage  Decimal  @db.Decimal(5, 2)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  clients         Client[]
+
+  @@map("countries")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  services    Service[]
+
+  @@map("categories")
+}
+
+model Client {
+  id              String   @id @default(uuid())
+  legal_name      String
+  trade_name      String?
+  country_id      String
+  tax_id          String? // RUT, VAT ID, etc.
+  billing_email   String?
+  
+  // Overrides
+  currency_override String?
+  vat_override      Boolean? // If set, overrides country default
+  vat_percentage    Decimal? @db.Decimal(5, 2) // If set, overrides country vat
+
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  country         Country  @relation(fields: [country_id], references: [id])
+  services        ClientService[]
+
+  @@map("clients")
+}
+
+enum ServiceType {
+  ONE_TIME
+  RECURRING
+}
+
+model Service {
+  id          String      @id @default(uuid())
+  name        String
+  category_id String
+  service_type ServiceType
+  is_active   Boolean     @default(true)
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
+
+  category    Category    @relation(fields: [category_id], references: [id])
+  client_services ClientService[]
+
+  @@map("services")
+}
+
+enum BillingFrequency {
+  ONCE
+  MONTHLY
+  SEMESTRAL
+  ANNUAL
+}
+
+enum ServiceStatus {
+  ACTIVE
+  PAUSED
+  FINISHED
+}
+
+model ClientService {
+  id                String           @id @default(uuid())
+  client_id         String
+  service_id        String
+  price             Decimal          @db.Decimal(10, 2)
+  currency          String
+  billing_frequency BillingFrequency
+  start_date        DateTime
+  end_date          DateTime?
+  vat_applied       Boolean          @default(true)
+  status            ServiceStatus    @default(ACTIVE)
+  created_at        DateTime         @default(now())
+  updated_at        DateTime         @updatedAt
+
+  client            Client           @relation(fields: [client_id], references: [id])
+  service           Service          @relation(fields: [service_id], references: [id])
+  payments          Payment[]
+
+  @@map("client_services")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model Payment {
+  id                String         @id @default(uuid())
+  client_service_id String
+  amount            Decimal        @db.Decimal(10, 2)
+  currency          String
+  due_date          DateTime
+  status            PaymentStatus  @default(PENDING)
+  paid_at           DateTime?
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  client_service    ClientService  @relation(fields: [client_service_id], references: [id])
+
+  @@map("payments")
+}
+
